@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "composite": true,
+    "rootDir": "src",
+    "outDir": "dist"
+  },
+  "references": [
+    { "path": "../contracts" },
+    { "path": "../observability" },
+    { "path": "../providers" },
+    { "path": "../sandbox" },
+    { "path": "../tools" },
+    { "path": "../context" },
+    { "path": "../mcp" },
+    { "path": "../core" },
+    { "path": "../verifier" }
+  ],
+  "include": ["src/**/*.ts"]
+}

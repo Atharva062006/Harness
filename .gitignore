@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+.env
+.env.*
+.harness/traces/
+.harness/worktrees/
+.DS_Store
+Thumbs.db

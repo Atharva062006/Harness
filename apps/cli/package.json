@@ -1,0 +1,32 @@
+{
+  "name": "@harness/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "harness": "./dist/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "start": "node ./dist/main.js",
+    "test": "vitest run --root ../.. apps/cli"
+  },
+  "dependencies": {
+    "@harness/contracts": "workspace:*",
+    "@harness/providers": "workspace:*",
+    "@harness/server": "workspace:*",
+    "ws": "^8.23.2",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
+  }
+}

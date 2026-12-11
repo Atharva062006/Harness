@@ -1,0 +1,27 @@
+{
+  "name": "@harness/providers",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "development": "./src/index.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.test.json --noEmit",
+    "test": "vitest run --root ../.. packages/providers"
+  },
+  "dependencies": {
+    "@harness/contracts": "workspace:*",
+    "ai": "^7.1.4",
+    "@ai-sdk/anthropic": "^4.0.119",
+    "@ai-sdk/openai": "^4.0.133",
+    "@ai-sdk/google": "^4.0.137",
+    "@ai-sdk/openai-compatible": "^3.0.103",
+    "zod": "^3.25.76"
+  }
+}
