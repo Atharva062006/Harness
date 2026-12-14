@@ -3,8 +3,10 @@ import type { AddressInfo } from "node:net";
 import {
   serializeError,
   SessionIdSchema,
+  UpdatePermissionModeRequestSchema,
   UpdateProviderRoutingRequestSchema,
   UpdateSandboxModeRequestSchema,
+  UpdateSessionRequestSchema,
   UpsertProviderProfileRequestSchema,
   ValidationError,
   type ErrorServerEvent,
@@ -24,6 +26,8 @@ import {
   deleteProviderProfile,
   getSessionTraceRecords,
   getSessionWorkspaceDiff,
+  listDirectories,
+  listSessionWorkspaceFiles,
   updateProviderRouting,
   upsertProviderProfile,
 } from "./web-helpers.js";
@@ -343,13 +347,61 @@ export class HarnessServer {
       this.sendJson(req, res, 200, {
         ok: true,
         sandboxMode: this.runtime.getSandboxMode(),
+        permissionMode: this.runtime.getPermissionMode(),
       });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/fs/dirs") {
+      const target = url.searchParams.get("path") ?? undefined;
+      const listing = await listDirectories(target);
+      this.sendJson(req, res, 200, listing);
       return;
     }
 
     if (method === "GET" && pathname === "/sessions") {
       const sessions = await this.runtime.sessionManager.listSessions();
       this.sendJson(req, res, 200, { sessions });
+      return;
+    }
+
+    const sessionMatch = /^\/sessions\/([^/]+)$/.exec(pathname);
+    if (sessionMatch?.[1] !== undefined) {
+      const sessionId = SessionIdSchema.parse(sessionMatch[1]);
+      if (method === "PATCH") {
+        const rawBody = await readJsonBody(req);
+        const parsed = UpdateSessionRequestSchema.safeParse(rawBody);
+        if (!parsed.success) {
+          throw new ValidationError("Invalid session update payload", {
+            details: { issues: parsed.error.issues },
+          });
+        }
+        await this.runtime.sessionManager.renameSession(
+          sessionId,
+          parsed.data.title.trim(),
+        );
+        const sessions = await this.runtime.sessionManager.listSessions();
+        this.sendJson(req, res, 200, { sessions });
+        return;
+      }
+      if (method === "DELETE") {
+        await this.runtime.sessionManager.deleteSession(sessionId);
+        const sessions = await this.runtime.sessionManager.listSessions();
+        this.sendJson(req, res, 200, { sessions });
+        return;
+      }
+    }
+
+    const filesMatch = /^\/sessions\/([^/]+)\/files$/.exec(pathname);
+    if (method === "GET" && filesMatch?.[1] !== undefined) {
+      const sessionId = SessionIdSchema.parse(filesMatch[1]);
+      const query = url.searchParams.get("q") ?? "";
+      const files = await listSessionWorkspaceFiles(
+        this.runtime,
+        sessionId,
+        query,
+      );
+      this.sendJson(req, res, 200, files);
       return;
     }
 
@@ -486,6 +538,22 @@ export class HarnessServer {
       this.sendJson(req, res, 200, {
         ok: true,
         sandboxMode: this.runtime.getSandboxMode(),
+      });
+      return;
+    }
+
+    if (method === "PUT" && pathname === "/runtime/permission-mode") {
+      const rawBody = await readJsonBody(req);
+      const parsed = UpdatePermissionModeRequestSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        throw new ValidationError("Invalid permission mode payload", {
+          details: { issues: parsed.error.issues },
+        });
+      }
+      this.runtime.setPermissionMode(parsed.data.mode);
+      this.sendJson(req, res, 200, {
+        ok: true,
+        permissionMode: this.runtime.getPermissionMode(),
       });
       return;
     }

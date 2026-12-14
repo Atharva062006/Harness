@@ -253,7 +253,11 @@ describe("@harness/server", () => {
     expect(healthRes.headers.get("access-control-allow-origin")).toBe(
       "http://localhost:5173",
     );
-    expect(await healthRes.json()).toEqual({ ok: true, sandboxMode: "local" });
+    expect(await healthRes.json()).toEqual({
+      ok: true,
+      sandboxMode: "local",
+      permissionMode: "ask",
+    });
 
     server.runtime.setSandboxMode("docker");
     expect(server.runtime.getSandboxMode()).toBe("docker");

@@ -1,16 +1,22 @@
 import {
   createId,
+  DirectoryListResponseSchema,
   HarnessError,
   MetricsSummarySchema,
   PendingPermissionsResponseSchema,
+  PermissionModeSchema,
   ProvidersConfigResponseSchema,
   SandboxModeSchema,
   ServerEventSchema,
+  SessionSummarySchema,
   SessionTracesResponseSchema,
   WorkspaceDiffResponseSchema,
+  WorkspaceFilesResponseSchema,
   type ClientCommand,
+  type DirectoryListResponse,
   type MetricsSummary,
   type ModelConfig,
+  type PermissionMode,
   type PermissionPromptRequest,
   type PermissionPromptResponse,
   type ProvidersConfigResponse,
@@ -18,8 +24,10 @@ import {
   type SandboxMode,
   type ServerEvent,
   type SessionId,
+  type SessionSummary,
   type SessionTracesResponse,
   type WorkspaceDiffResponse,
+  type WorkspaceFilesResponse,
 } from "@harness/contracts";
 
 export type ConnectionState = "disconnected" | "connecting" | "connected" | "error";
@@ -27,6 +35,7 @@ export type ConnectionState = "disconnected" | "connecting" | "connected" | "err
 export interface HealthResponse {
   readonly ok: boolean;
   readonly sandboxMode: SandboxMode;
+  readonly permissionMode: PermissionMode;
 }
 
 interface PendingCommand {
@@ -203,10 +212,18 @@ export class HarnessBrowserClient {
   }
 
   async getHealth(): Promise<HealthResponse> {
-    const data = await this.getJson<{ ok: boolean; sandboxMode: string }>("/health");
+    const data = await this.getJson<{
+      ok: boolean;
+      sandboxMode: string;
+      permissionMode?: string;
+    }>("/health");
     return {
       ok: Boolean(data.ok),
       sandboxMode: SandboxModeSchema.parse(data.sandboxMode),
+      permissionMode:
+        data.permissionMode !== undefined
+          ? PermissionModeSchema.parse(data.permissionMode)
+          : "accept-edits",
     };
   }
 
@@ -217,6 +234,55 @@ export class HarnessBrowserClient {
       { mode },
     );
     return SandboxModeSchema.parse(data.sandboxMode);
+  }
+
+  async setPermissionMode(mode: PermissionMode): Promise<PermissionMode> {
+    const data = await this.requestJson<{ ok: boolean; permissionMode: string }>(
+      "PUT",
+      "/runtime/permission-mode",
+      { mode },
+    );
+    return PermissionModeSchema.parse(data.permissionMode);
+  }
+
+  async renameSession(
+    sessionId: SessionId,
+    title: string,
+  ): Promise<SessionSummary[]> {
+    const data = await this.requestJson<{ sessions: unknown[] }>(
+      "PATCH",
+      `/sessions/${encodeURIComponent(sessionId)}`,
+      { title },
+    );
+    return data.sessions.map((s) => SessionSummarySchema.parse(s));
+  }
+
+  async deleteSession(sessionId: SessionId): Promise<SessionSummary[]> {
+    const data = await this.requestJson<{ sessions: unknown[] }>(
+      "DELETE",
+      `/sessions/${encodeURIComponent(sessionId)}`,
+    );
+    return data.sessions.map((s) => SessionSummarySchema.parse(s));
+  }
+
+  async listDirectories(dirPath?: string): Promise<DirectoryListResponse> {
+    const query =
+      dirPath !== undefined && dirPath.length > 0
+        ? `?path=${encodeURIComponent(dirPath)}`
+        : "";
+    const data = await this.getJson<unknown>(`/fs/dirs${query}`);
+    return DirectoryListResponseSchema.parse(data);
+  }
+
+  async listSessionFiles(
+    sessionId: SessionId,
+    query = "",
+  ): Promise<WorkspaceFilesResponse> {
+    const qs = query.length > 0 ? `?q=${encodeURIComponent(query)}` : "";
+    const data = await this.getJson<unknown>(
+      `/sessions/${encodeURIComponent(sessionId)}/files${qs}`,
+    );
+    return WorkspaceFilesResponseSchema.parse(data);
   }
 
   async getSessionMetrics(sessionId: SessionId): Promise<MetricsSummary> {
@@ -348,7 +414,7 @@ export class HarnessBrowserClient {
   }
 
   private async requestJson<T>(
-    method: "GET" | "POST" | "PUT" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE",
     pathname: string,
     body?: unknown,
   ): Promise<T> {

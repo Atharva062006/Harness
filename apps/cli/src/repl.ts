@@ -342,6 +342,7 @@ export async function runCliRepl(options: RunCliOptions = {}): Promise<number> {
   try {
     if (options.serve === true) {
       server = await createHarnessServer({
+        permissionMode: "accept-edits",
         ...options.runtimeOptions,
         host: options.host ?? "127.0.0.1",
         port: options.port ?? 3100,

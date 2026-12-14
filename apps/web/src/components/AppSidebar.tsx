@@ -1,12 +1,23 @@
-import type { SandboxMode, SessionId, SessionSummary } from "@harness/contracts";
+import type {
+  DirectoryListResponse,
+  PermissionMode,
+  SandboxMode,
+  SessionId,
+  SessionSummary,
+} from "@harness/contracts";
 import {
+  ChevronUp,
+  Folder,
   MessageSquare,
+  MoreHorizontal,
+  Pencil,
   Plus,
   RefreshCw,
   Settings,
+  Trash2,
   Wrench,
 } from "lucide-react";
-import { useState, type JSX } from "react";
+import { useEffect, useState, type JSX } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,12 +30,20 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Empty,
   EmptyDescription,
   EmptyHeader,
 } from "@/components/ui/empty";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Sidebar,
   SidebarContent,
@@ -35,6 +54,7 @@ import {
   SidebarGroupLabel,
   SidebarHeader,
   SidebarMenu,
+  SidebarMenuAction,
   SidebarMenuBadge,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -50,6 +70,7 @@ export interface AppSidebarProps {
   readonly activeView: AppView;
   readonly connectionState: ConnectionState;
   readonly sandboxMode: SandboxMode;
+  readonly permissionMode: PermissionMode;
   readonly sessions: readonly SessionSummary[];
   readonly activeSessionId?: SessionId;
   readonly hostAdapter: HostPlatformAdapter;
@@ -58,13 +79,17 @@ export interface AppSidebarProps {
   readonly onReconnect: () => void;
   readonly onCreateSession: (workspaceRoot: string, title?: string) => void;
   readonly onSelectSession: (sessionId: SessionId) => void;
+  readonly onRenameSession: (sessionId: SessionId, title: string) => void;
+  readonly onDeleteSession: (sessionId: SessionId) => void;
+  readonly onListDirectories: (dirPath?: string) => Promise<DirectoryListResponse>;
 }
 
-/** Collapsible shadcn Sidebar with view navigation, session list, and new-session dialog. */
+/** Collapsible shadcn Sidebar with view navigation, session actions, and folder picker. */
 export function AppSidebar({
   activeView,
   connectionState,
   sandboxMode,
+  permissionMode,
   sessions,
   activeSessionId,
   hostAdapter,
@@ -73,17 +98,50 @@ export function AppSidebar({
   onReconnect,
   onCreateSession,
   onSelectSession,
+  onRenameSession,
+  onDeleteSession,
+  onListDirectories,
 }: AppSidebarProps): JSX.Element {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [workspaceInput, setWorkspaceInput] = useState(
     recentWorkspaces[0] ?? "",
   );
   const [titleInput, setTitleInput] = useState("");
+  const [dirListing, setDirListing] = useState<DirectoryListResponse | null>(
+    null,
+  );
+  const [browserOpen, setBrowserOpen] = useState(false);
+
+  const [renameTarget, setRenameTarget] = useState<SessionSummary | null>(null);
+  const [renameValue, setRenameValue] = useState("");
+
+  const loadDirectories = async (target?: string): Promise<void> => {
+    try {
+      const listing = await onListDirectories(target);
+      setDirListing(listing);
+      setWorkspaceInput(listing.currentPath);
+    } catch {
+      setDirListing(null);
+    }
+  };
+
+  useEffect(() => {
+    if (dialogOpen && browserOpen && dirListing === null) {
+      void loadDirectories(workspaceInput || undefined);
+    }
+  });
 
   const handleBrowse = async (): Promise<void> => {
-    const picked = await hostAdapter.pickWorkspaceDirectory(workspaceInput);
-    if (picked !== null) {
-      setWorkspaceInput(picked);
+    if (hostAdapter.canPickDirectoryNatively) {
+      const picked = await hostAdapter.pickWorkspaceDirectory(workspaceInput);
+      if (picked !== null) {
+        setWorkspaceInput(picked);
+      }
+      return;
+    }
+    setBrowserOpen((prev) => !prev);
+    if (!browserOpen) {
+      await loadDirectories(workspaceInput || undefined);
     }
   };
 
@@ -95,8 +153,18 @@ export function AppSidebar({
     }
     onCreateSession(target, titleInput.trim() || undefined);
     setTitleInput("");
+    setBrowserOpen(false);
     setDialogOpen(false);
     onSelectView("chat");
+  };
+
+  const handleRenameSubmit = (e: React.FormEvent): void => {
+    e.preventDefault();
+    if (renameTarget === null || renameValue.trim().length === 0) {
+      return;
+    }
+    onRenameSession(renameTarget.sessionId, renameValue.trim());
+    setRenameTarget(null);
   };
 
   const statusVariant =
@@ -156,21 +224,61 @@ export function AppSidebar({
                       list="sidebar-recent-workspaces"
                       className="font-mono text-xs"
                     />
-                    {hostAdapter.canPickDirectoryNatively && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        onClick={() => void handleBrowse()}
-                      >
-                        Browse
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => void handleBrowse()}
+                    >
+                      <Folder data-icon="inline-start" />
+                      Browse
+                    </Button>
                   </div>
                   <datalist id="sidebar-recent-workspaces">
                     {recentWorkspaces.map((ws) => (
                       <option key={ws} value={ws} />
                     ))}
                   </datalist>
+                  {browserOpen && dirListing !== null && (
+                    <div className="bg-muted/30 flex flex-col gap-1 rounded-md border p-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground truncate font-mono text-[11px]">
+                          {dirListing.currentPath}
+                        </span>
+                        {dirListing.parentPath !== null && (
+                          <Button
+                            type="button"
+                            size="xs"
+                            variant="ghost"
+                            onClick={() =>
+                              void loadDirectories(
+                                dirListing.parentPath ?? undefined,
+                              )
+                            }
+                          >
+                            <ChevronUp data-icon="inline-start" />
+                            Up
+                          </Button>
+                        )}
+                      </div>
+                      <ScrollArea className="max-h-40">
+                        <div className="flex flex-col gap-0.5">
+                          {dirListing.directories.map((dir) => (
+                            <Button
+                              key={dir.path}
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              className="justify-start font-mono"
+                              onClick={() => void loadDirectories(dir.path)}
+                            >
+                              <Folder data-icon="inline-start" />
+                              <span className="truncate">{dir.name}</span>
+                            </Button>
+                          ))}
+                        </div>
+                      </ScrollArea>
+                    </div>
+                  )}
                 </Field>
                 <Field>
                   <FieldLabel htmlFor="new-session-title">
@@ -192,7 +300,10 @@ export function AppSidebar({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={workspaceInput.trim().length === 0}>
+                <Button
+                  type="submit"
+                  disabled={workspaceInput.trim().length === 0}
+                >
                   Create Session
                 </Button>
               </DialogFooter>
@@ -269,11 +380,14 @@ export function AppSidebar({
                   const selected = session.sessionId === activeSessionId;
                   const label =
                     session.title ?? session.sessionId.slice(0, 18);
+                  const folderName =
+                    session.workspaceRoot.split(/[/\\]/).filter(Boolean).pop() ??
+                    session.workspaceRoot;
                   return (
                     <SidebarMenuItem key={session.sessionId}>
                       <SidebarMenuButton
                         isActive={selected}
-                        tooltip={label}
+                        tooltip={`${label} (${folderName})`}
                         onClick={() => {
                           onSelectSession(session.sessionId);
                           onSelectView("chat");
@@ -282,7 +396,33 @@ export function AppSidebar({
                         <MessageSquare />
                         <span className="truncate">{label}</span>
                       </SidebarMenuButton>
-                      <SidebarMenuBadge>{session.eventCount}</SidebarMenuBadge>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <SidebarMenuAction showOnHover aria-label="Session actions">
+                            <MoreHorizontal />
+                          </SidebarMenuAction>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent side="right" align="start">
+                          <DropdownMenuGroup>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setRenameTarget(session);
+                                setRenameValue(session.title ?? "");
+                              }}
+                            >
+                              <Pencil />
+                              <span>Rename</span>
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              variant="destructive"
+                              onClick={() => onDeleteSession(session.sessionId)}
+                            >
+                              <Trash2 />
+                              <span>Delete</span>
+                            </DropdownMenuItem>
+                          </DropdownMenuGroup>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </SidebarMenuItem>
                   );
                 })}
@@ -297,10 +437,57 @@ export function AppSidebar({
       <SidebarFooter className="gap-1.5 group-data-[collapsible=icon]:hidden">
         <div className="flex items-center justify-between gap-2 px-2 py-0.5">
           <Badge variant={statusVariant}>{connectionState}</Badge>
-          <Badge variant="outline">{sandboxMode}</Badge>
+          <div className="flex items-center gap-1">
+            <Badge variant="outline">{permissionMode}</Badge>
+            <Badge variant="outline">{sandboxMode}</Badge>
+          </div>
         </div>
       </SidebarFooter>
       <SidebarRail />
+
+      <Dialog
+        open={renameTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setRenameTarget(null);
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rename Session</DialogTitle>
+            <DialogDescription>
+              Update the display title for this session.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleRenameSubmit}>
+            <Field>
+              <FieldLabel htmlFor="rename-session-input">Title</FieldLabel>
+              <Input
+                id="rename-session-input"
+                value={renameValue}
+                onChange={(e) => setRenameValue(e.target.value)}
+                placeholder="Session title"
+              />
+            </Field>
+            <DialogFooter className="mt-4">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setRenameTarget(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={renameValue.trim().length === 0}
+              >
+                Save
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Sidebar>
   );
 }

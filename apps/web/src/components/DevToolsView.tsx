@@ -11,7 +11,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { VerifyPanel } from "@/components/VerifyPanel";
 import type { VerifyUiState } from "@/lib/session-reducer";
 
+export type DevToolsTab = "verify" | "diff" | "metrics";
+
 export interface DevToolsViewProps {
+  readonly activeTab?: DevToolsTab;
+  readonly onTabChange?: (tab: DevToolsTab) => void;
   readonly verifyState: VerifyUiState;
   readonly diffData?: WorkspaceDiffResponse;
   readonly diffLoading: boolean;
@@ -25,6 +29,8 @@ export interface DevToolsViewProps {
 
 /** Temporary DevTools tab housing Verify, Diff, and Metrics/Traces panels. */
 export function DevToolsView({
+  activeTab = "verify",
+  onTabChange,
   verifyState,
   diffData,
   diffLoading,
@@ -36,7 +42,11 @@ export function DevToolsView({
   onRefreshMetrics,
 }: DevToolsViewProps): JSX.Element {
   return (
-    <Tabs defaultValue="verify" className="flex min-h-0 flex-1 flex-col gap-0">
+    <Tabs
+      value={activeTab}
+      onValueChange={(v) => onTabChange?.(v as DevToolsTab)}
+      className="flex min-h-0 flex-1 flex-col gap-0"
+    >
       <div className="border-b px-4 py-2">
         <TabsList>
           <TabsTrigger value="verify">Verify</TabsTrigger>

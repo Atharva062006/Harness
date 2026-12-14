@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
+import { homedir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import {
@@ -13,8 +14,10 @@ import {
   type SessionId,
   type SessionTracesResponse,
   type TraceRecord,
+  type DirectoryListResponse,
   type WorkspaceDiffFile,
   type WorkspaceDiffResponse,
+  type WorkspaceFilesResponse,
 } from "@harness/contracts";
 import type { HarnessRuntime } from "./composition.js";
 
@@ -195,9 +198,16 @@ async function runGit(
   cwd: string,
   args: readonly string[],
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
+  const parentDir = path.dirname(path.resolve(cwd));
   try {
     const result = await execFileAsync("git", args, {
       cwd,
+      env: {
+        ...process.env,
+        ...(parentDir !== path.resolve(cwd)
+          ? { GIT_CEILING_DIRECTORIES: parentDir }
+          : {}),
+      },
       timeout: 10_000,
       maxBuffer: 2 * 1024 * 1024,
       windowsHide: true,
@@ -324,4 +334,90 @@ export async function getSessionTraceRecords(
     limit,
     traces: records.slice(offset, offset + limit),
   };
+}
+
+/** Lists subdirectories for the browser-mode folder picker. */
+export async function listDirectories(
+  requestedPath?: string,
+): Promise<DirectoryListResponse> {
+  const target = path.resolve(
+    requestedPath && requestedPath.trim().length > 0
+      ? requestedPath.trim()
+      : homedir(),
+  );
+  const entries = await readdir(target, { withFileTypes: true });
+  const directories = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => ({
+      name: entry.name,
+      path: path.join(target, entry.name),
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  const parent = path.dirname(target);
+  return {
+    currentPath: target,
+    parentPath: parent !== target ? parent : null,
+    directories,
+  };
+}
+
+const IGNORED_FILE_WALK_DIRS = new Set([
+  "node_modules",
+  ".git",
+  "dist",
+  ".harness",
+  ".next",
+]);
+
+/** Lists workspace-relative files for `@file` mention autocomplete. */
+export async function listSessionWorkspaceFiles(
+  runtime: HarnessRuntime,
+  sessionId: SessionId,
+  query = "",
+): Promise<WorkspaceFilesResponse> {
+  const events = await runtime.sessionManager.getHistory(sessionId, {
+    includeEphemeral: false,
+  });
+  const created = events.find((event) => event.type === "session.created");
+  if (created === undefined || created.type !== "session.created") {
+    throw new HarnessError(`Session not found: ${sessionId}`, {
+      code: "NOT_FOUND",
+    });
+  }
+
+  const results: string[] = [];
+  const needle = query.trim().toLowerCase();
+  const queue: string[] = [created.workspaceRoot];
+
+  while (queue.length > 0 && results.length < 300) {
+    const dir = queue.shift()!;
+    let entries;
+    try {
+      entries = await readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (results.length >= 300) {
+        break;
+      }
+      if (entry.isDirectory()) {
+        if (!IGNORED_FILE_WALK_DIRS.has(entry.name)) {
+          queue.push(path.join(dir, entry.name));
+        }
+      } else if (entry.isFile()) {
+        const rel = path
+          .relative(created.workspaceRoot, path.join(dir, entry.name))
+          .split(path.sep)
+          .join("/");
+        if (needle.length === 0 || rel.toLowerCase().includes(needle)) {
+          results.push(rel);
+        }
+      }
+    }
+  }
+
+  results.sort();
+  return { sessionId, files: results.slice(0, 50) };
 }

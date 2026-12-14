@@ -3,6 +3,7 @@ import {
   ProviderKindSchema,
   type AgentRole,
   type ModelConfig,
+  type PermissionMode,
   type ProviderKind,
   type ProvidersConfigResponse,
   type RoleModelRouting,
@@ -41,10 +42,12 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 export interface SettingsViewProps {
   readonly serverUrl: string;
   readonly sandboxMode: SandboxMode;
+  readonly permissionMode: PermissionMode;
   readonly config?: ProvidersConfigResponse;
   readonly onServerUrlChange: (url: string) => void;
   readonly onReconnect: () => void;
   readonly onSandboxChange: (mode: SandboxMode) => void;
+  readonly onPermissionModeChange: (mode: PermissionMode) => void;
   readonly onUpsertProfile: (profile: ModelConfig) => Promise<void>;
   readonly onDeleteProfile: (profileId: string) => Promise<void>;
   readonly onUpdateRouting: (routing: RoleModelRouting) => Promise<void>;
@@ -54,10 +57,12 @@ export interface SettingsViewProps {
 export function SettingsView({
   serverUrl,
   sandboxMode,
+  permissionMode,
   config,
   onServerUrlChange,
   onReconnect,
   onSandboxChange,
+  onPermissionModeChange,
   onUpsertProfile,
   onDeleteProfile,
   onUpdateRouting,
@@ -196,6 +201,27 @@ export function SettingsView({
                   <ToggleGroupItem value="local">local</ToggleGroupItem>
                   <ToggleGroupItem value="docker">docker</ToggleGroupItem>
                 </ToggleGroup>
+              </Field>
+              <Field orientation="horizontal" className="justify-between">
+                <FieldLabel>Permission Mode</FieldLabel>
+                <Select
+                  value={permissionMode}
+                  onValueChange={(v) =>
+                    onPermissionModeChange(v as PermissionMode)
+                  }
+                >
+                  <SelectTrigger className="w-44 text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="accept-edits">Accept Edits</SelectItem>
+                      <SelectItem value="ask">Ask Every Time</SelectItem>
+                      <SelectItem value="plan">Plan (Read-Only)</SelectItem>
+                      <SelectItem value="bypass">Bypass Prompts</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
               </Field>
             </FieldGroup>
           </CardContent>

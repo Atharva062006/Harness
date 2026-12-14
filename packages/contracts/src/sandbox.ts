@@ -21,6 +21,16 @@ export const ToolRiskLevelSchema = z.enum([
 /** Side-effect risk classification of a tool. */
 export type ToolRiskLevel = z.infer<typeof ToolRiskLevelSchema>;
 
+/** Zod schema for interactive permission automation modes. */
+export const PermissionModeSchema = z.enum([
+  "ask",
+  "accept-edits",
+  "plan",
+  "bypass",
+]);
+/** Permission automation mode controlling default tool approval behavior. */
+export type PermissionMode = z.infer<typeof PermissionModeSchema>;
+
 /** Zod schema for static or session-scoped tool permission policy rules. */
 export const PermissionRuleSchema = z.object({
   id: z.string().min(1),
@@ -76,6 +86,8 @@ export type PermissionPromptHandler = (
 ) => Promise<{
   approved: boolean;
   rememberForSession?: boolean;
+  rememberScope?: "session" | "workspace";
+  commandPrefix?: string;
   reason?: string;
 }>;
 
@@ -87,6 +99,10 @@ export interface PermissionPolicy {
   addSessionRule(rule: PermissionRule): void;
   /** Resolves a target path and enforces confinement within `workspaceRoot`. */
   resolvePath(targetPath: string, workspaceRoot: string): string;
+  /** Returns the active permission mode when supported by the policy. */
+  getPermissionMode?(): PermissionMode;
+  /** Updates the active permission mode when supported by the policy. */
+  setPermissionMode?(mode: PermissionMode): void;
 }
 
 /** Execution options passed to {@link ExecutionSandbox.exec}. */

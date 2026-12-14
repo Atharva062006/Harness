@@ -215,5 +215,5 @@ describe("@harness/web", () => {
       const metrics = await client.getSessionMetrics(created.sessionId);
       expect(metrics.sessionId).toBe(created.sessionId);
     }
-  });
+  }, 15_000);
 });

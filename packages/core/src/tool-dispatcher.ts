@@ -273,21 +273,40 @@ export class ToolDispatcher {
         const promptResult = await promptHandler(permissionRequest);
         approved = promptResult.approved;
         reason = promptResult.reason ?? reason;
-        if (promptResult.rememberForSession) {
-          this.permissionPolicy.addSessionRule({
+        if (promptResult.rememberForSession || promptResult.rememberScope === "workspace") {
+          const commandPattern =
+            promptResult.commandPrefix !== undefined
+              ? promptResult.commandPrefix
+              : command !== undefined
+                ? escapeGlobLiteral(command)
+                : undefined;
+          const rule = {
             id: createId("rule"),
             toolPattern: escapeGlobLiteral(tool.name),
-            action: approved ? "allow" : "deny",
+            action: approved ? ("allow" as const) : ("deny" as const),
             riskLevels: [tool.riskLevel],
-            ...(command !== undefined
-              ? { commandPatterns: [escapeGlobLiteral(command)] }
+            ...(commandPattern !== undefined
+              ? { commandPatterns: [commandPattern] }
               : {}),
             reason:
               reason ??
               (approved
-                ? "Remembered approval for session"
-                : "Remembered denial for session"),
-          });
+                ? "Remembered approval"
+                : "Remembered denial"),
+          };
+          this.permissionPolicy.addSessionRule(rule);
+          if (
+            promptResult.rememberScope === "workspace" &&
+            "persistWorkspaceRule" in this.permissionPolicy &&
+            typeof this.permissionPolicy.persistWorkspaceRule === "function"
+          ) {
+            (
+              this.permissionPolicy.persistWorkspaceRule as (
+                root: string,
+                r: typeof rule,
+              ) => void
+            )(ctx.workspaceRoot, rule);
+          }
         }
       } else {
         approved = false;

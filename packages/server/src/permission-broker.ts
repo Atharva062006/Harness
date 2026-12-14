@@ -17,6 +17,8 @@ export type PermissionPromptListener = (
 export interface PermissionPromptOutcome {
   approved: boolean;
   rememberForSession?: boolean;
+  rememberScope?: "session" | "workspace";
+  commandPrefix?: string;
   reason?: string;
 }
 
@@ -195,6 +197,12 @@ export class PermissionPromptBroker {
       approved: response.approved,
       ...(response.rememberForSession !== undefined
         ? { rememberForSession: response.rememberForSession }
+        : {}),
+      ...(response.rememberScope !== undefined
+        ? { rememberScope: response.rememberScope }
+        : {}),
+      ...(response.commandPrefix !== undefined
+        ? { commandPrefix: response.commandPrefix }
         : {}),
       ...(response.reason !== undefined ? { reason: response.reason } : {}),
     });

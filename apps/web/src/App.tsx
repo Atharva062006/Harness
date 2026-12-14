@@ -1,6 +1,7 @@
 import type {
   MetricsSummary,
   ModelConfig,
+  PermissionMode,
   PermissionPromptRequest,
   PermissionPromptResponse,
   ProvidersConfigResponse,
@@ -14,7 +15,7 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from "react";
 import { AppSidebar, type AppView } from "@/components/AppSidebar";
 import { ChatPanel } from "@/components/ChatPanel";
-import { DevToolsView } from "@/components/DevToolsView";
+import { DevToolsView, type DevToolsTab } from "@/components/DevToolsView";
 import { PermissionDialog } from "@/components/PermissionDialog";
 import { SettingsView } from "@/components/SettingsView";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -55,6 +56,8 @@ export function App(): JSX.Element {
     "disconnected",
   );
   const [sandboxMode, setSandboxMode] = useState<SandboxMode>("local");
+  const [permissionMode, setPermissionMode] =
+    useState<PermissionMode>("accept-edits");
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [activeSessionId, setActiveSessionId] = useState<SessionId | undefined>(
     undefined,
@@ -74,6 +77,7 @@ export function App(): JSX.Element {
     ProvidersConfigResponse | undefined
   >(undefined);
   const [activeView, setActiveView] = useState<AppView>("chat");
+  const [devToolsTab, setDevToolsTab] = useState<DevToolsTab>("verify");
   const [recentWorkspaces, setRecentWorkspaces] = useState<string[]>(() =>
     hostAdapter.getRecentWorkspaces(),
   );
@@ -128,6 +132,7 @@ export function App(): JSX.Element {
         client.getProvidersConfig(),
       ]);
       setSandboxMode(health.sandboxMode);
+      setPermissionMode(health.permissionMode);
       setProvidersConfig(cfg);
       if (listRes.type === "session.list.result") {
         setSessions(listRes.sessions);
@@ -210,6 +215,44 @@ export function App(): JSX.Element {
     try {
       const updated = await client.setSandboxMode(mode);
       setSandboxMode(updated);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handlePermissionModeChange = async (
+    mode: PermissionMode,
+  ): Promise<void> => {
+    try {
+      const updated = await client.setPermissionMode(mode);
+      setPermissionMode(updated);
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleRenameSession = async (
+    sessionId: SessionId,
+    title: string,
+  ): Promise<void> => {
+    try {
+      setSessions(await client.renameSession(sessionId, title));
+    } catch (err) {
+      setBannerError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleDeleteSession = async (sessionId: SessionId): Promise<void> => {
+    try {
+      const remaining = await client.deleteSession(sessionId);
+      setSessions(remaining);
+      if (activeSessionId === sessionId) {
+        setActiveSessionId(undefined);
+        setSessionState(createEmptySessionViewState());
+        if (remaining[0] !== undefined) {
+          await loadSession(remaining[0].sessionId);
+        }
+      }
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : String(err));
     }
@@ -333,6 +376,7 @@ export function App(): JSX.Element {
           activeView={activeView}
           connectionState={connectionState}
           sandboxMode={sandboxMode}
+          permissionMode={permissionMode}
           sessions={sessions}
           {...(activeSessionId !== undefined ? { activeSessionId } : {})}
           hostAdapter={hostAdapter}
@@ -349,6 +393,9 @@ export function App(): JSX.Element {
           onReconnect={() => void connectAndSync()}
           onCreateSession={(ws, title) => void handleCreateSession(ws, title)}
           onSelectSession={(id) => void loadSession(id)}
+          onRenameSession={(id, title) => void handleRenameSession(id, title)}
+          onDeleteSession={(id) => void handleDeleteSession(id)}
+          onListDirectories={(dirPath) => client.listDirectories(dirPath)}
         />
 
         <SidebarInset className="flex h-svh min-w-0 flex-col overflow-hidden">
@@ -403,11 +450,15 @@ export function App(): JSX.Element {
               {...(activeProfile !== undefined
                 ? { activeModelId: activeProfile.model }
                 : {})}
+              permissionMode={permissionMode}
               timeline={sessionState.timeline}
               turnActive={sessionState.turnActive}
               disabled={activeSessionId === undefined}
               {...(metrics !== undefined ? { metrics } : {})}
               pendingPermissions={activeSessionPermissions}
+              onPermissionModeChange={(mode) =>
+                void handlePermissionModeChange(mode)
+              }
               onSendPrompt={(text) => void handleSendPrompt(text)}
               onAbort={() => {
                 if (activeSessionId !== undefined) {
@@ -433,7 +484,22 @@ export function App(): JSX.Element {
                   .catch(() => undefined);
                 setActiveView("settings");
               }}
+              onReviewDiff={() => {
+                setDevToolsTab("diff");
+                setActiveView("devtools");
+                void handleRefreshDiff();
+              }}
               onRespondPermission={(res) => void handlePermissionRespond(res)}
+              onSearchFiles={async (query) => {
+                if (activeSessionId === undefined) {
+                  return [];
+                }
+                const res = await client.listSessionFiles(
+                  activeSessionId,
+                  query,
+                );
+                return res.files;
+              }}
             />
           )}
 
@@ -441,12 +507,16 @@ export function App(): JSX.Element {
             <SettingsView
               serverUrl={serverUrl}
               sandboxMode={sandboxMode}
+              permissionMode={permissionMode}
               {...(providersConfig !== undefined
                 ? { config: providersConfig }
                 : {})}
               onServerUrlChange={handleServerUrlChange}
               onReconnect={() => void connectAndSync()}
               onSandboxChange={(mode) => void handleSandboxChange(mode)}
+              onPermissionModeChange={(mode) =>
+                void handlePermissionModeChange(mode)
+              }
               onUpsertProfile={async (profile: ModelConfig) => {
                 setProvidersConfig(await client.upsertProviderProfile(profile));
               }}
@@ -461,6 +531,8 @@ export function App(): JSX.Element {
 
           {activeView === "devtools" && (
             <DevToolsView
+              activeTab={devToolsTab}
+              onTabChange={setDevToolsTab}
               verifyState={sessionState.verify}
               {...(diffData !== undefined ? { diffData } : {})}
               diffLoading={diffLoading}

@@ -205,6 +205,35 @@ export class SessionManager {
     return summaries;
   }
 
+  /** Renames a persisted session's title when supported by the event store. */
+  async renameSession(sessionId: SessionId, title: string): Promise<void> {
+    await this.requireSessionCreated(sessionId);
+    if (
+      "updateSessionTitle" in this.eventStore &&
+      typeof this.eventStore.updateSessionTitle === "function"
+    ) {
+      await (
+        this.eventStore.updateSessionTitle as (
+          id: SessionId,
+          nextTitle: string,
+        ) => Promise<void>
+      )(sessionId, title);
+    }
+  }
+
+  /** Aborts any active run and deletes the persisted session log when supported. */
+  async deleteSession(sessionId: SessionId): Promise<void> {
+    this.abortRun(sessionId);
+    if (
+      "deleteSession" in this.eventStore &&
+      typeof this.eventStore.deleteSession === "function"
+    ) {
+      await (
+        this.eventStore.deleteSession as (id: SessionId) => Promise<void>
+      )(sessionId);
+    }
+  }
+
   /** Reads canonical event history for a session from the {@link EventStore}. */
   async getHistory(
     sessionId: SessionId,

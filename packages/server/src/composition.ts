@@ -13,6 +13,7 @@ import {
   type ExecutionSandbox,
   type MetricsCollector,
   type MetricsSummary,
+  type PermissionMode,
   type PermissionPolicy,
   type PermissionRule,
   type ProviderRegistry,
@@ -54,6 +55,7 @@ export interface HarnessRuntimeOptions {
   readonly configFilePath?: string;
   readonly defaultWorkspaceRoot?: string;
   readonly sandboxMode?: SandboxMode;
+  readonly permissionMode?: PermissionMode;
   readonly providerRegistry?: ProviderRegistry;
   readonly contextManager?: ContextManager;
   readonly cacheStrategy?: CacheStrategy;
@@ -83,6 +85,8 @@ export interface HarnessRuntime {
   getHydratedMetricsSummary(sessionId: SessionId): Promise<MetricsSummary>;
   getSandboxMode(): SandboxMode;
   setSandboxMode(mode: SandboxMode): void;
+  getPermissionMode(): PermissionMode;
+  setPermissionMode(mode: PermissionMode): void;
   getProviderRegistry(): ProviderRegistry;
   reloadProviders(): Promise<void>;
   getConfigStore(): FileConfigStore;
@@ -144,6 +148,7 @@ export async function createHarnessRuntime(
   });
   const promptHandler = permissionBroker.createPromptHandler();
   const permissionPolicy = new DefaultPermissionPolicy({
+    permissionMode: options.permissionMode ?? "ask",
     ...(options.permissionRules !== undefined
       ? { rules: options.permissionRules }
       : {}),
@@ -284,6 +289,10 @@ export async function createHarnessRuntime(
     getSandboxMode: () => currentSandboxMode,
     setSandboxMode: (mode) => {
       currentSandboxMode = mode;
+    },
+    getPermissionMode: () => permissionPolicy.getPermissionMode(),
+    setPermissionMode: (mode) => {
+      permissionPolicy.setPermissionMode(mode);
     },
     getProviderRegistry: () => providerRegistry,
     reloadProviders: async () => {

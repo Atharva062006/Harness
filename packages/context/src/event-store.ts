@@ -1,4 +1,4 @@
-import { appendFile, mkdir, readdir, readFile } from "node:fs/promises";
+import { appendFile, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   CanonicalEventSchema,
@@ -159,6 +159,25 @@ export class JsonlEventStore implements EventStore {
 
     sessions.sort();
     return sessions;
+  }
+
+  /** Deletes the persisted JSONL log for a session if it exists. */
+  async deleteSession(sessionId: SessionId): Promise<void> {
+    await rm(this.sessionFilePath(sessionId), { force: true });
+  }
+
+  /** Updates the title on the persisted `session.created` event for a session. */
+  async updateSessionTitle(sessionId: SessionId, title: string): Promise<void> {
+    const filePath = this.sessionFilePath(sessionId);
+    const events = await this.readSession(sessionId, { includeEphemeral: true });
+    if (events.length === 0) {
+      return;
+    }
+    const updated = events.map((evt) =>
+      evt.type === "session.created" ? { ...evt, title } : evt,
+    );
+    const body = updated.map((evt) => JSON.stringify(evt)).join("\n") + "\n";
+    await writeFile(filePath, body, "utf8");
   }
 
   /** Returns the highest persisted sequence number for a session, or `-1`. */

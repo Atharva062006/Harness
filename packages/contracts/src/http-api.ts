@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  PermissionModeSchema,
+  ToolRiskLevelSchema,
+} from "./sandbox.js";
 import { SandboxModeSchema } from "./events.js";
 import { SessionIdSchema } from "./ids.js";
 import { TraceRecordSchema } from "./observability.js";
@@ -111,3 +115,51 @@ export const PendingPermissionsResponseSchema = z.object({
 export type PendingPermissionsResponse = z.infer<
   typeof PendingPermissionsResponseSchema
 >;
+
+/** Zod schema for `PUT /runtime/permission-mode` requests. */
+export const UpdatePermissionModeRequestSchema = z.object({
+  mode: PermissionModeSchema,
+});
+
+/** Request payload for switching the active server permission mode. */
+export type UpdatePermissionModeRequest = z.infer<
+  typeof UpdatePermissionModeRequestSchema
+>;
+
+/** Zod schema for `PATCH /sessions/:id` requests. */
+export const UpdateSessionRequestSchema = z.object({
+  title: z.string().min(1).max(200),
+});
+
+/** Request payload for renaming a session. */
+export type UpdateSessionRequest = z.infer<typeof UpdateSessionRequestSchema>;
+
+/** Zod schema for `GET /fs/dirs` responses. */
+export const DirectoryListResponseSchema = z.object({
+  currentPath: z.string().min(1),
+  parentPath: z.string().nullable(),
+  directories: z.array(
+    z.object({
+      name: z.string().min(1),
+      path: z.string().min(1),
+    }),
+  ),
+});
+
+/** Directory listing response for browser workspace selection. */
+export type DirectoryListResponse = z.infer<
+  typeof DirectoryListResponseSchema
+>;
+
+/** Zod schema for `GET /sessions/:id/files` responses. */
+export const WorkspaceFilesResponseSchema = z.object({
+  sessionId: SessionIdSchema,
+  files: z.array(z.string()),
+});
+
+/** Workspace-relative file list for `@file` mention autocomplete. */
+export type WorkspaceFilesResponse = z.infer<
+  typeof WorkspaceFilesResponseSchema
+>;
+
+export { ToolRiskLevelSchema };

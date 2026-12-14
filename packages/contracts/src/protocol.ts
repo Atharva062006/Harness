@@ -44,6 +44,8 @@ export const PermissionPromptResponseSchema = z.object({
   requestId: z.string().min(1),
   approved: z.boolean(),
   rememberForSession: z.boolean().optional(),
+  rememberScope: z.enum(["session", "workspace"]).optional(),
+  commandPrefix: z.string().min(1).optional(),
   reason: z.string().optional(),
 });
 
