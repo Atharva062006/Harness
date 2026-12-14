@@ -80,6 +80,7 @@ export interface HarnessRuntime {
   readonly sessionManager: SessionManager;
   readonly mcpManager?: McpClientManager;
   getMetricsSummary(sessionId: SessionId): MetricsSummary;
+  getHydratedMetricsSummary(sessionId: SessionId): Promise<MetricsSummary>;
   getSandboxMode(): SandboxMode;
   setSandboxMode(mode: SandboxMode): void;
   getProviderRegistry(): ProviderRegistry;
@@ -258,6 +259,28 @@ export async function createHarnessRuntime(
     sessionManager,
     ...(mcpManager !== undefined ? { mcpManager } : {}),
     getMetricsSummary: (sessionId) => metricsCollector.getSummary(sessionId),
+    getHydratedMetricsSummary: async (sessionId) => {
+      const summary = metricsCollector.getSummary(sessionId);
+      const isEmpty =
+        summary.totalLlmCalls === 0 &&
+        summary.totalToolCalls === 0 &&
+        summary.verifyRuns === 0 &&
+        summary.compactionCount === 0;
+      if (!isEmpty) {
+        return summary;
+      }
+      const persisted = await eventStore.readSession(sessionId, {
+        includeEphemeral: false,
+      });
+      if (persisted.length === 0) {
+        return summary;
+      }
+      const replay = new InMemoryMetricsCollector();
+      for (const event of persisted) {
+        replay.record(event);
+      }
+      return replay.getSummary(sessionId);
+    },
     getSandboxMode: () => currentSandboxMode,
     setSandboxMode: (mode) => {
       currentSandboxMode = mode;

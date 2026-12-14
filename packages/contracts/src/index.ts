@@ -6,6 +6,7 @@
 export * from "./context.js";
 export * from "./errors.js";
 export * from "./events.js";
+export * from "./http-api.js";
 export * from "./ids.js";
 export * from "./messages.js";
 export * from "./observability.js";

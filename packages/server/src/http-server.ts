@@ -3,6 +3,9 @@ import type { AddressInfo } from "node:net";
 import {
   serializeError,
   SessionIdSchema,
+  UpdateProviderRoutingRequestSchema,
+  UpdateSandboxModeRequestSchema,
+  UpsertProviderProfileRequestSchema,
   ValidationError,
   type ErrorServerEvent,
   type HarnessErrorCode,
@@ -16,6 +19,14 @@ import {
   type HarnessRuntimeOptions,
 } from "./composition.js";
 import { HarnessCommandRouter } from "./protocol-router.js";
+import {
+  buildProvidersConfigResponse,
+  deleteProviderProfile,
+  getSessionTraceRecords,
+  getSessionWorkspaceDiff,
+  updateProviderRouting,
+  upsertProviderProfile,
+} from "./web-helpers.js";
 
 /** Configuration options for {@link HarnessServer} and {@link createHarnessServer}. */
 export interface HarnessServerOptions extends HarnessRuntimeOptions {
@@ -273,7 +284,7 @@ export class HarnessServer {
     } else if (origin === undefined && this.corsOrigins?.includes("*")) {
       res.setHeader("Access-Control-Allow-Origin", "*");
     }
-    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
     res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
   }
 
@@ -372,8 +383,110 @@ export class HarnessServer {
     const metricsMatch = /^\/sessions\/([^/]+)\/metrics$/.exec(pathname);
     if (method === "GET" && metricsMatch?.[1] !== undefined) {
       const sessionId = parseSessionIdParam(metricsMatch[1]);
-      const summary = this.runtime.getMetricsSummary(sessionId);
+      const summary = await this.runtime.getHydratedMetricsSummary(sessionId);
       this.sendJson(req, res, 200, summary);
+      return;
+    }
+
+    const diffMatch = /^\/sessions\/([^/]+)\/diff$/.exec(pathname);
+    if (method === "GET" && diffMatch?.[1] !== undefined) {
+      const sessionId = parseSessionIdParam(diffMatch[1]);
+      const diffPayload = await getSessionWorkspaceDiff(this.runtime, sessionId);
+      this.sendJson(req, res, 200, diffPayload);
+      return;
+    }
+
+    const tracesMatch = /^\/sessions\/([^/]+)\/traces$/.exec(pathname);
+    if (method === "GET" && tracesMatch?.[1] !== undefined) {
+      const sessionId = parseSessionIdParam(tracesMatch[1]);
+      const offsetRaw = url.searchParams.get("offset");
+      const limitRaw = url.searchParams.get("limit");
+      const offset = offsetRaw !== null ? Number(offsetRaw) : 0;
+      const limit = limitRaw !== null ? Number(limitRaw) : 200;
+      if (!Number.isInteger(offset) || offset < 0) {
+        throw new ValidationError("offset must be a non-negative integer");
+      }
+      if (!Number.isInteger(limit) || limit < 1 || limit > 1000) {
+        throw new ValidationError("limit must be an integer between 1 and 1000");
+      }
+      const tracesPayload = await getSessionTraceRecords(
+        this.runtime,
+        sessionId,
+        offset,
+        limit,
+      );
+      this.sendJson(req, res, 200, tracesPayload);
+      return;
+    }
+
+    const pendingPermMatch = /^\/sessions\/([^/]+)\/permissions\/pending$/.exec(
+      pathname,
+    );
+    if (method === "GET" && pendingPermMatch?.[1] !== undefined) {
+      const sessionId = parseSessionIdParam(pendingPermMatch[1]);
+      const pending = this.runtime.permissionBroker.getPendingRequests(sessionId);
+      this.sendJson(req, res, 200, { sessionId, pending });
+      return;
+    }
+
+    if (method === "GET" && pathname === "/providers/config") {
+      const config = await buildProvidersConfigResponse(this.runtime);
+      this.sendJson(req, res, 200, config);
+      return;
+    }
+
+    if (method === "PUT" && pathname === "/providers/profiles") {
+      const rawBody = await readJsonBody(req);
+      const parsed = UpsertProviderProfileRequestSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        throw new ValidationError("Invalid provider profile payload", {
+          details: { issues: parsed.error.issues },
+        });
+      }
+      const config = await upsertProviderProfile(this.runtime, parsed.data);
+      this.sendJson(req, res, 200, config);
+      return;
+    }
+
+    const deleteProfileMatch = /^\/providers\/profiles\/([^/]+)$/.exec(pathname);
+    if (method === "DELETE" && deleteProfileMatch?.[1] !== undefined) {
+      let profileId: string;
+      try {
+        profileId = decodeURIComponent(deleteProfileMatch[1]);
+      } catch (err) {
+        throw new ValidationError("Invalid profile ID encoding", { cause: err });
+      }
+      const config = await deleteProviderProfile(this.runtime, profileId);
+      this.sendJson(req, res, 200, config);
+      return;
+    }
+
+    if (method === "PUT" && pathname === "/providers/routing") {
+      const rawBody = await readJsonBody(req);
+      const parsed = UpdateProviderRoutingRequestSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        throw new ValidationError("Invalid provider routing payload", {
+          details: { issues: parsed.error.issues },
+        });
+      }
+      const config = await updateProviderRouting(this.runtime, parsed.data);
+      this.sendJson(req, res, 200, config);
+      return;
+    }
+
+    if (method === "PUT" && pathname === "/runtime/sandbox") {
+      const rawBody = await readJsonBody(req);
+      const parsed = UpdateSandboxModeRequestSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        throw new ValidationError("Invalid sandbox mode payload", {
+          details: { issues: parsed.error.issues },
+        });
+      }
+      this.runtime.setSandboxMode(parsed.data.mode);
+      this.sendJson(req, res, 200, {
+        ok: true,
+        sandboxMode: this.runtime.getSandboxMode(),
+      });
       return;
     }
 
@@ -496,6 +609,15 @@ export class HarnessServer {
         this.sendWsEvent(ws, { type: "permission.prompt", request });
       }
     });
+
+    for (const pendingRequest of this.runtime.permissionBroker.getPendingRequests(
+      filterSessionId,
+    )) {
+      this.sendWsEvent(ws, {
+        type: "permission.prompt",
+        request: pendingRequest,
+      });
+    }
 
     ws.on("message", (data, isBinary) => {
       if (isBinary) {

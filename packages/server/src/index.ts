@@ -20,3 +20,12 @@ export {
   type PermissionPromptOutcome,
 } from "./permission-broker.js";
 export { HarnessCommandRouter } from "./protocol-router.js";
+export {
+  buildProvidersConfigResponse,
+  deleteProviderProfile,
+  getSessionTraceRecords,
+  getSessionWorkspaceDiff,
+  redactModelProfile,
+  updateProviderRouting,
+  upsertProviderProfile,
+} from "./web-helpers.js";

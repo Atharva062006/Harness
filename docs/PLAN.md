@@ -121,19 +121,19 @@ observability   providers       sandbox          tools          context         
 - [x] Full workspace E2E verification
 
 ### Wave 4 — Web UI (`apps/web`) & Server Extensions
-- [ ] **Wave 4A — Contracts & Server API Extensions (`@harness/contracts`, `@harness/server`):**
-  - [ ] Shared browser-safe HTTP DTO schemas in `@harness/contracts` (redacted provider config, profile upsert, role routing, workspace diff, trace page, sandbox update)
-  - [ ] Provider/BYOK endpoints: `GET /providers/config` (secrets redacted), `PUT /providers/profiles`, `DELETE /providers/profiles/:id`, `PUT /providers/routing`
-  - [ ] Workspace diff endpoint: `GET /sessions/:id/diff` (`git status` + unified diff, non-git graceful fallback)
-  - [ ] Traces & cold metrics hydration: `GET /sessions/:id/traces` + cold-session `MetricsSummary` hydration from `EventStore`
-  - [ ] Runtime sandbox toggle (`PUT /runtime/sandbox`) & pending permission prompt replay (`GET /sessions/:id/permissions/pending` / WS connect replay)
-  - [ ] CORS `Access-Control-Allow-Methods` expanded (`GET, POST, PUT, DELETE, OPTIONS`) with strict `Origin` + `Content-Type: application/json` enforcement on mutating endpoints
-- [ ] **Wave 4B — Local Web UI (`apps/web`, Vite + React + TypeScript + Tailwind + shadcn/ui):**
-  - [ ] Scaffold `apps/web` (`@harness/web`) with Vite, React, TypeScript (`strict`), Tailwind CSS, and uniform **shadcn/ui** styling & component primitives (`Button`, `Card`, `Badge`, `Dialog`, `Tabs`, `Select`, `Input`, `Textarea`, `ScrollArea`, `Separator`)
-  - [ ] Browser-standard `WebSocket` + `fetch` client (`HarnessBrowserClient`) sharing `@harness/contracts` types/schemas and configurable server URL
-  - [ ] `HostPlatformAdapter` interface (`BrowserHostAdapter` for web; swappable `ElectronHostAdapter` for future `apps/desktop`)
-  - [ ] Views: Session/Workspace sidebar, Chat streaming + collapsible reasoning + tool cards, Interactive tool permission approvals (`allow once` / `allow session` / `deny`), Trust Pyramid `/verify` loop status, Diff previews (inline + full workspace git diff), BYOK API-key/model settings, and Session metrics/traces inspector
-  - [ ] Component/client unit & integration tests + workspace build/lint/typecheck verification
+- [x] **Wave 4A — Contracts & Server API Extensions (`@harness/contracts`, `@harness/server`):**
+  - [x] Shared browser-safe HTTP DTO schemas in `@harness/contracts` (redacted provider config, profile upsert, role routing, workspace diff, trace page, sandbox update)
+  - [x] Provider/BYOK endpoints: `GET /providers/config` (secrets redacted), `PUT /providers/profiles`, `DELETE /providers/profiles/:id`, `PUT /providers/routing`
+  - [x] Workspace diff endpoint: `GET /sessions/:id/diff` (`git status` + unified diff, non-git graceful fallback)
+  - [x] Traces & cold metrics hydration: `GET /sessions/:id/traces` + cold-session `MetricsSummary` hydration from `EventStore`
+  - [x] Runtime sandbox toggle (`PUT /runtime/sandbox`) & pending permission prompt replay (`GET /sessions/:id/permissions/pending` / WS connect replay)
+  - [x] CORS `Access-Control-Allow-Methods` expanded (`GET, POST, PUT, DELETE, OPTIONS`) with strict `Origin` + `Content-Type: application/json` enforcement on mutating endpoints
+- [x] **Wave 4B — Local Web UI (`apps/web`, Vite + React + TypeScript + Tailwind + shadcn/ui):**
+  - [x] Scaffold `apps/web` (`@harness/web`) with Vite, React, TypeScript (`strict`), Tailwind CSS, and uniform **shadcn/ui** styling & component primitives (`Button`, `Card`, `Badge`, `Dialog`, `Tabs`, `Select`, `Input`, `Textarea`, `Separator`)
+  - [x] Browser-standard `WebSocket` + `fetch` client (`HarnessBrowserClient`) sharing `@harness/contracts` types/schemas and configurable server URL
+  - [x] `HostPlatformAdapter` interface (`BrowserHostAdapter` for web; swappable `ElectronHostAdapter` for future `apps/desktop`)
+  - [x] Views: Session/Workspace sidebar, Chat streaming + collapsible reasoning + tool cards, Interactive tool permission approvals (`allow once` / `allow session` / `deny`), Trust Pyramid `/verify` loop status, Diff previews (inline + full workspace git diff), BYOK API-key/model settings, and Session metrics/traces inspector
+  - [x] Component/client unit & integration tests + workspace build/lint/typecheck verification
 
 ### Wave 5 (Future) — Desktop App (`apps/desktop`)
 - [ ] Electron shell wrapping `apps/web` build + embedded `@harness/server` + `ElectronHostAdapter` (native folder picker)
@@ -152,4 +152,5 @@ observability   providers       sandbox          tools          context         
 - **2026-12-10:** Completed Wave 2 (`@harness/core` and `@harness/verifier`), keeping both decoupled via `@harness/contracts` DI and audited by an independent QA subagent. Fixed glob character-class escaping in `ToolDispatcher` and `maxIterations` + `autoDetectGates` merging in `DefaultVerifier`. All 12 test suites (115 tests) pass.
 - **2026-12-11:** Completed Wave 3 (`@harness/server` and `@harness/cli`), audited by an independent QA subagent. Fixed `ws.send` `null` callback bug, added non-streaming `llm.completed` rendering in `TerminalRenderer`, fixed WS connect-timeout unhandled error listener, added live `DefaultProviderRegistry.reload()` + `POST /providers/reload` for instant `/auth` & `/model` updates, enforced HTTP origin + `application/json` CSRF checks, and hardened `dispose()` / concurrent `stop()`. All 14 test suites (133 tests) pass.
 - **2026-12-11:** Planned Wave 4 (`apps/web` Vite + React + TypeScript + Tailwind + shadcn/ui) as a browser-standard client over `@harness/server` and `@harness/contracts`, isolating OS actions behind `HostPlatformAdapter` for clean future wrapping inside Electron (`apps/desktop`). Identified required `@harness/server` HTTP/WS extensions (masked BYOK config CRUD, git diff, trace pagination / cold metrics hydration, sandbox mode update, pending permission replay, and `PUT`/`DELETE` CORS methods).
+- **2026-12-11:** Completed Wave 4 (`@harness/contracts` HTTP DTOs, `@harness/server` Web API extensions, and `@harness/web` Vite + React + Tailwind v4 + shadcn/ui app). All 16 test suites (139 tests), ESLint, TypeScript builds, and `apps/web` Vite production bundle pass.
 

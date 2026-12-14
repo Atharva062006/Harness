@@ -780,4 +780,91 @@ describe("@harness/server", () => {
       "live-openai",
     );
   });
+
+  it("supports Web UI provider CRUD (redacted), routing, sandbox toggle, diff, traces, and pending permissions", async () => {
+    const { dataDir, workspaceRoot } = await createTempEnv();
+    const server = await createHarnessServer({
+      dataDir,
+      defaultWorkspaceRoot: workspaceRoot,
+    });
+    servers.push(server);
+    const addr = await server.start();
+
+    const putProfileRes = await fetch(`${addr.url}/providers/profiles`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        id: "anthropic-main",
+        provider: "anthropic",
+        model: "claude-sonnet-4-20250514",
+        apiKey: { type: "inline", value: "sk-ant-secret-9999" },
+      }),
+    });
+    expect(putProfileRes.status).toBe(200);
+    const putProfileBody = (await putProfileRes.json()) as {
+      profiles: Array<{
+        id: string;
+        apiKeySource: string;
+        apiKeyPreview?: string;
+        hasApiKey: boolean;
+      }>;
+      routing: { defaultProfileId: string };
+    };
+    expect(putProfileBody.profiles).toHaveLength(1);
+    expect(putProfileBody.profiles[0]?.apiKeySource).toBe("inline");
+    expect(putProfileBody.profiles[0]?.apiKeyPreview).toBe("sk-a...9999");
+    expect(putProfileBody.profiles[0]?.hasApiKey).toBe(true);
+    expect(JSON.stringify(putProfileBody)).not.toContain("sk-ant-secret-9999");
+
+    const routingRes = await fetch(`${addr.url}/providers/routing`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        defaultProfileId: "anthropic-main",
+        roles: { reviewer: "anthropic-main" },
+      }),
+    });
+    expect(routingRes.status).toBe(200);
+
+    const sandboxRes = await fetch(`${addr.url}/runtime/sandbox`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: "docker" }),
+    });
+    expect(sandboxRes.status).toBe(200);
+    expect(await sandboxRes.json()).toEqual({ ok: true, sandboxMode: "docker" });
+
+    const createRes = await fetch(`${addr.url}/commands`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "session.create", workspaceRoot }),
+    });
+    const created = (await createRes.json()) as Extract<ServerEvent, { type: "ack" }>;
+    const sessionId = created.sessionId!;
+
+    const diffRes = await fetch(`${addr.url}/sessions/${sessionId}/diff`);
+    expect(diffRes.status).toBe(200);
+    expect(await diffRes.json()).toEqual({
+      sessionId,
+      isGitRepo: false,
+      diff: "",
+      files: [],
+    });
+
+    const tracesRes = await fetch(`${addr.url}/sessions/${sessionId}/traces?offset=0&limit=50`);
+    expect(tracesRes.status).toBe(200);
+    const tracesBody = (await tracesRes.json()) as { total: number; traces: unknown[] };
+    expect(tracesBody.total).toBeGreaterThanOrEqual(1);
+
+    const pendingRes = await fetch(`${addr.url}/sessions/${sessionId}/permissions/pending`);
+    expect(pendingRes.status).toBe(200);
+    expect(await pendingRes.json()).toEqual({ sessionId, pending: [] });
+
+    const delRes = await fetch(`${addr.url}/providers/profiles/anthropic-main`, {
+      method: "DELETE",
+    });
+    expect(delRes.status).toBe(200);
+    const delBody = (await delRes.json()) as { profiles: unknown[] };
+    expect(delBody.profiles).toHaveLength(0);
+  });
 });
